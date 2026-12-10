@@ -61,8 +61,9 @@ for file in index.html index.js index.wasm; do
     test -s "${OUT_DIR}/${file}" || { echo "ERROR: missing ${OUT_DIR}/${file}"; exit 1; }
 done
 # The page must load the game with a RELATIVE path so it works under /pong-claude-code/ or /pong/
-grep -q 'src="index.js"' "${OUT_DIR}/index.html" || { echo "ERROR: index.html does not load index.js relatively"; exit 1; }
-if grep -qE '(src|href)="/' "${OUT_DIR}/index.html"; then echo "ERROR: absolute path found in index.html"; exit 1; fi
+# (Emscripten minifies the HTML, so attribute quotes may be removed: src=index.js)
+grep -qE "src=[\"']?index\.js" "${OUT_DIR}/index.html" || { echo "ERROR: index.html does not load index.js relatively"; exit 1; }
+if grep -qE "(src|href)=[\"']?/" "${OUT_DIR}/index.html"; then echo "ERROR: absolute path found in index.html"; exit 1; fi
 
 echo "== Build complete =="
 ls -la "${OUT_DIR}"

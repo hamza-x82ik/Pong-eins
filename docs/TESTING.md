@@ -80,7 +80,11 @@ The page was served from a local test server under a **sub-folder path** (`/miss
 | Rally invariants | 180 AI-vs-AI points across all difficulties with lag-spike frames: no wall escapes, no horizontal-only movement, AI never exceeds its speed limit (also prints points won/lost per difficulty) |
 | Match flow | new match starts 0–0, serve waits for the countdown, first serve goes to the human, 5 AI points → defeat, restart resets scores, the side that conceded receives the serve, 5 human points → victory |
 
-**Status: PENDING.** This needs the repository pushed to GitHub. Result will appear in the Actions log under *Build Raylib, run logic tests, compile game*.
+**First cloud run (10 Dec 2026, run #1):**
+- Raylib 6.2 built for the web, with one harmless warning inside Raylib's bundled `stb_vorbis.c`.
+- `tests/selftest.cpp` compiled and ran: **19 checks run, 0 failed**. The difficulty statistics it printed (AI vs the Medium demo AI, 60 points each) were Easy 3 won / 57 lost, Medium 31 / 29, Hard 54 / 5, which confirms the intended Easy < Medium < Hard ordering on the real C++.
+- `src/pong.cpp` compiled to WebAssembly.
+- The run then **failed in the last file check**. Emscripten minifies `index.html` and removes attribute quotes (`src=index.js`), and the check only accepted `src="index.js"`. **Fixed** to accept both forms. Deployment is pending the next run.
 
 ---
 
