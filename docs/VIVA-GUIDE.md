@@ -6,7 +6,7 @@ This guide helps you **understand** the project well enough to explain it in you
 
 ## Part A: The project in 5 minutes
 
-**What is it?** A vertical Pong game. You (cyan, bottom) play against the computer (red, top). First to 5 points wins.
+**What is it?** A vertical Pong game. You (cyan, bottom) play against the computer (red, top). First to 3 points wins.
 
 **How does a game work?** Every game is a loop that runs about 60 times per second:
 
@@ -33,7 +33,7 @@ In our code, `UpdateDrawFrame()` is one turn of that loop: it calls `UpdateFrame
 ### Variables, constants and data types
 
 **Q1. What is the difference between a variable and a constant? Give examples from your code.**
-A variable's value can change while the program runs, for example `playerScore` goes up after every point. A constant is fixed, for example `const int WINNING_SCORE = 5;`. Constants put important numbers in one place with a meaningful name, and the compiler stops us from changing them by accident.
+A variable's value can change while the program runs, for example `playerScore` goes up after every point. A constant is fixed, for example `const int WINNING_SCORE = 3;`. Constants put important numbers in one place with a meaningful name, and the compiler stops us from changing them by accident.
 
 **Q2. Why are positions `float` and scores `int`?**
 Positions and speeds need fractions. With `dt` ≈ 0.016 s, a paddle moves 520 × 0.016 = 8.32 px per frame, and an `int` would lose the 0.32 every frame. Scores are always whole numbers, so `int` is the right choice.
@@ -53,7 +53,7 @@ In the browser, Emscripten calls `UpdateDrawFrame()` once per frame, and that fu
 `IsKeyDown(KEY_LEFT) || IsKeyDown(KEY_A)`: either key moves left. `incoming && !brain.ballWasIncoming`: the ball is coming now AND was not coming last frame, which means a new shot just started.
 
 **Q7. Where do you use if / else-if / else?**
-In `HandlePointScored()`: if the player has 5 points → victory; else if the computer has 5 → defeat; else → start the next serve countdown. `UpdateFrame()` also uses an else-if chain to run only the logic of the current screen.
+In `HandlePointScored()`: if the player has 3 points (WINNING_SCORE) → victory; else if the computer has 3 → defeat; else → start the next serve countdown. `UpdateFrame()` also uses an else-if chain to run only the logic of the current screen.
 
 ### Loops
 

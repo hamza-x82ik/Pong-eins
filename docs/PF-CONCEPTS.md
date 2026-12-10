@@ -13,7 +13,7 @@ The file is organised in numbered sections:
 **Why:** Constants give names to important numbers (screen size, speeds, winning score), so the code is readable and easy to tune. Variables store values that change, like scores and timers.
 
 ```cpp
-const int   WINNING_SCORE  = 5;
+const int   WINNING_SCORE  = 3;
 const float BALL_MAX_SPEED = 860.0f;
 
 int   playerScore = 0;
@@ -221,7 +221,7 @@ GameState gameState = STATE_MENU;
 ```
           ENTER / click PLAY                 P / ESC
   MENU ───────────────────────▶ PLAYING ◀──────────────▶ PAUSED
-   ▲                              │  5 points              │ ESC
+   ▲                              │  3 points              │ ESC
    │ ESC                          ▼                        ▼
    └──────────────── VICTORY / DEFEAT ──── ENTER / R ──▶ PLAYING (new match)
 ```

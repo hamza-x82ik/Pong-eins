@@ -43,7 +43,7 @@ const float BALL_SPEED_STEP  = 22.0f;     // speed gained on every paddle hit
 const float BALL_MAX_SPEED   = 860.0f;
 const float MAX_BOUNCE_ANGLE = 60.0f * DEG2RAD;   // edge hits leave at 60 degrees
 
-const int   WINNING_SCORE  = 5;
+const int   WINNING_SCORE  = 3;
 const float SERVE_DELAY    = 1.5f;        // countdown before each serve (seconds)
 const float MAX_FRAME_TIME = 1.0f / 30.0f;// clamp delta time so a lag spike can't break physics
 
@@ -149,6 +149,12 @@ float transitionAlpha = 0.0f;         // fade between screens
 float scorePulse[2] = { 0.0f, 0.0f }; // [0] human, [1] machine
 bool  windowWasFocused = true;
 
+// Touch input (phones and tablets). Raylib reports how many fingers are on
+// the screen; a "tap" is the frame where that count goes from 0 to 1+.
+bool  touchWasDown = false;
+bool  touchTapped = false;            // true only on the frame a finger lands
+bool  usingTouch = false;             // becomes true after the first touch (changes the hints)
+
 // Optional procedural audio (starts only after the player presses a key/click)
 bool  audioTried = false;
 bool  audioReady = false;
@@ -157,6 +163,7 @@ Sound soundPaddle, soundWall, soundScore, soundLose, soundWin;
 
 // Clickable buttons (shared by the input code and the drawing code)
 const Rectangle PLAY_BUTTON = { 200.0f, 560.0f, 200.0f, 56.0f };
+const Rectangle PAUSE_BUTTON = { 112.0f, 12.0f, 48.0f, 40.0f };   // on-screen pause (for touch screens)
 
 Rectangle DifficultyButtonRect(int index)
 {
@@ -580,9 +587,31 @@ void UpdateTrail()
     ball.trail[0] = ball.position;
 }
 
+// Where the player is pointing: the first finger on a touch screen, otherwise the mouse
+Vector2 PointerPosition()
+{
+    if (GetTouchPointCount() > 0) return GetTouchPosition(0);
+    return GetMousePosition();
+}
+
+// True on the frame a mouse click or a finger tap lands inside rect
 bool ButtonClicked(Rectangle rect)
 {
-    return IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(GetMousePosition(), rect);
+    bool pressed = IsMouseButtonPressed(MOUSE_BUTTON_LEFT) || touchTapped;
+    return pressed && CheckCollisionPointRec(PointerPosition(), rect);
+}
+
+// Touch / mouse-drag steering: returns a direction between -1 and +1 that
+// moves the human paddle towards the finger, at most PLAYER_SPEED (the same
+// speed limit as the keyboard, so touch players get no unfair advantage).
+float PointerSteering(float dt)
+{
+    bool held = (GetTouchPointCount() > 0) || IsMouseButtonDown(MOUSE_BUTTON_LEFT);
+    if (!held || dt <= 0.0f) return 0.0f;
+    Vector2 pointer = PointerPosition();
+    if (pointer.y < ARENA_TOP) return 0.0f;            // finger is on the top bar (pause button)
+    float distance = pointer.x - playerPaddle.x;
+    return ClampValue(distance / (PLAYER_SPEED * dt), -1.0f, 1.0f);   // never overshoots the finger
 }
 
 // Reads the keyboard/mouse and changes the game state
@@ -597,8 +626,15 @@ void UpdateFrame()
     if (!focused && windowWasFocused && gameState == STATE_PLAYING) ChangeState(STATE_PAUSED);
     windowWasFocused = focused;
 
+    // Touch: detect the frame a finger lands (a tap)
+    bool touchDown = GetTouchPointCount() > 0;
+    touchTapped = touchDown && !touchWasDown;
+    touchWasDown = touchDown;
+    if (touchDown) usingTouch = true;
+
     if (IsKeyPressed(KEY_M)) soundMuted = !soundMuted;
-    if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE) || IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) EnsureAudio();
+    if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE) || IsMouseButtonPressed(MOUSE_BUTTON_LEFT) || touchTapped)
+        EnsureAudio();
 
     // Difficulty can be changed between matches (menu, victory, defeat)
     bool betweenMatches = (gameState == STATE_MENU || gameState == STATE_VICTORY || gameState == STATE_DEFEAT);
@@ -621,12 +657,13 @@ void UpdateFrame()
             || ButtonClicked(PLAY_BUTTON)) StartMatch();
     }
     else if (gameState == STATE_PLAYING) {
-        if (IsKeyPressed(KEY_P) || IsKeyPressed(KEY_ESCAPE)) ChangeState(STATE_PAUSED);
+        if (IsKeyPressed(KEY_P) || IsKeyPressed(KEY_ESCAPE) || ButtonClicked(PAUSE_BUTTON)) ChangeState(STATE_PAUSED);
         else if (IsKeyPressed(KEY_R)) StartMatch();
         else {
             float direction = 0.0f;
             if (IsKeyDown(KEY_LEFT) || IsKeyDown(KEY_A))  direction -= 1.0f;
             if (IsKeyDown(KEY_RIGHT) || IsKeyDown(KEY_D)) direction += 1.0f;
+            if (direction == 0.0f) direction = PointerSteering(dt);   // finger / mouse drag
             UpdateMatch(direction, dt);
         }
     }
@@ -793,8 +830,15 @@ void DrawHUD()
     DrawCenteredText(level.name, SCREEN_WIDTH / 2.0f, 14, 20, level.color);
     DrawCenteredText(TextFormat("RALLY %d   BEST %d", rallyHits, longestRally), SCREEN_WIDTH / 2.0f, 40, 10, COLOR_DIM_TEXT);
 
-    DrawCenteredText("A/D or ARROWS move   P pause   R restart   M mute   ESC menu",
-                     SCREEN_WIDTH / 2.0f, ARENA_BOTTOM + 8, 10, Fade(COLOR_DIM_TEXT, 0.8f));
+    // Pause button (two bars), needed on phones that have no P key
+    bool hovered = CheckCollisionPointRec(GetMousePosition(), PAUSE_BUTTON);
+    DrawRectangleRoundedLinesEx(PAUSE_BUTTON, 0.35f, 8, 2.0f, Fade(COLOR_TEXT, hovered ? 0.9f : 0.45f));
+    DrawRectangle((int)PAUSE_BUTTON.x + 17, (int)PAUSE_BUTTON.y + 11, 5, 18, COLOR_TEXT);
+    DrawRectangle((int)PAUSE_BUTTON.x + 26, (int)PAUSE_BUTTON.y + 11, 5, 18, COLOR_TEXT);
+
+    const char *hint = usingTouch ? "Drag your finger left / right to move   tap II to pause"
+                                  : "A/D or ARROWS move   P pause   R restart   M mute   ESC menu";
+    DrawCenteredText(hint, SCREEN_WIDTH / 2.0f, ARENA_BOTTOM + 8, 10, Fade(COLOR_DIM_TEXT, 0.8f));
 }
 
 void DrawButton(Rectangle rect, const char *label, Color accent, bool highlighted)
@@ -816,7 +860,7 @@ void DrawMenu()
     DrawGlowText("HUMAN", SCREEN_WIDTH / 2.0f - 92, 270, 30, COLOR_HUMAN);
     DrawCenteredText("VS", SCREEN_WIDTH / 2.0f, 274, 20, COLOR_DIM_TEXT);
     DrawGlowText("MACHINE", SCREEN_WIDTH / 2.0f + 108, 270, 30, COLOR_MACHINE);
-    DrawCenteredText("First to 5 points wins", SCREEN_WIDTH / 2.0f, 330, 20, COLOR_DIM_TEXT);
+    DrawCenteredText(TextFormat("First to %d points wins", WINNING_SCORE), SCREEN_WIDTH / 2.0f, 330, 20, COLOR_DIM_TEXT);
 
     DrawCenteredText("SELECT DIFFICULTY", SCREEN_WIDTH / 2.0f, 450, 10, COLOR_DIM_TEXT);
     for (int i = 0; i < DIFFICULTY_COUNT; i++) {
@@ -826,12 +870,13 @@ void DrawMenu()
 
     float pulse = 0.5f + 0.5f * sinf(gameTime * 4.0f);
     DrawButton(PLAY_BUTTON, "PLAY", COLOR_HUMAN, pulse > 0.5f);
-    DrawCenteredText("Press ENTER to start", SCREEN_WIDTH / 2.0f, 630, 10, Fade(COLOR_TEXT, 0.4f + 0.6f * pulse));
+    DrawCenteredText("Press ENTER or tap PLAY", SCREEN_WIDTH / 2.0f, 630, 10, Fade(COLOR_TEXT, 0.4f + 0.6f * pulse));
 
-    DrawCenteredText("CONTROLS", SCREEN_WIDTH / 2.0f, 680, 10, COLOR_DIM_TEXT);
-    DrawCenteredText("A / D  or  LEFT / RIGHT : move paddle", SCREEN_WIDTH / 2.0f, 700, 10, COLOR_TEXT);
-    DrawCenteredText("1 2 3 : difficulty    P : pause    R : restart", SCREEN_WIDTH / 2.0f, 718, 10, COLOR_TEXT);
-    DrawCenteredText("ESC : menu    M : mute sound", SCREEN_WIDTH / 2.0f, 736, 10, COLOR_TEXT);
+    DrawCenteredText("CONTROLS", SCREEN_WIDTH / 2.0f, 672, 10, COLOR_DIM_TEXT);
+    DrawCenteredText("A / D  or  LEFT / RIGHT : move paddle", SCREEN_WIDTH / 2.0f, 690, 10, COLOR_TEXT);
+    DrawCenteredText("1 2 3 : difficulty    P : pause    R : restart", SCREEN_WIDTH / 2.0f, 708, 10, COLOR_TEXT);
+    DrawCenteredText("ESC : menu    M : mute sound", SCREEN_WIDTH / 2.0f, 726, 10, COLOR_TEXT);
+    DrawCenteredText("TOUCH : drag left / right to move    tap II to pause", SCREEN_WIDTH / 2.0f, 744, 10, COLOR_HUMAN);
 }
 
 void DrawOverlay(const char *title, Color titleColor, const char *subtitle,
@@ -880,7 +925,8 @@ void DrawFrame()
         }
         if (gameState == STATE_PAUSED) {
             const char *labels[] = { "RESUME", "RESTART", "MAIN MENU" };
-            DrawOverlay("PAUSED", COLOR_TEXT, "P resume   R restart   ESC menu", labels, 3, COLOR_HUMAN);
+            DrawOverlay("PAUSED", COLOR_TEXT, usingTouch ? "Tap a button" : "P resume   R restart   ESC menu",
+                        labels, 3, COLOR_HUMAN);
         } else if (gameState == STATE_VICTORY) {
             const char *labels[] = { "PLAY AGAIN", "MAIN MENU" };
             DrawOverlay("VICTORY!", COLOR_HUMAN, TextFormat("Final score   YOU %d  -  %d CPU", playerScore, computerScore),
@@ -895,7 +941,8 @@ void DrawFrame()
                              SCREEN_WIDTH / 2.0f, 380, 10, COLOR_DIM_TEXT);
         }
         if (gameState == STATE_VICTORY || gameState == STATE_DEFEAT) {
-            DrawCenteredText("1 2 3 change difficulty   ENTER replay   ESC menu", SCREEN_WIDTH / 2.0f, 590, 10, COLOR_DIM_TEXT);
+            if (!usingTouch)
+                DrawCenteredText("1 2 3 change difficulty   ENTER replay   ESC menu", SCREEN_WIDTH / 2.0f, 590, 10, COLOR_DIM_TEXT);
         }
     }
     if (soundMuted) DrawText("MUTED", SCREEN_WIDTH - 60, ARENA_BOTTOM + 8, 10, COLOR_DIM_TEXT);

@@ -2,7 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#060916">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
   <title>PONG: Human vs Machine</title>
   <meta name="description" content="Vertical Pong against a predictive rule-based AI. Written in C++ with Raylib, compiled to WebAssembly.">
   <style>
@@ -17,6 +20,9 @@
     * { box-sizing: border-box; }
     html, body {
       margin: 0; height: 100%; overflow: hidden;           /* the page itself never scrolls */
+      overscroll-behavior: none;                           /* no pull-to-refresh on phones */
+      -webkit-user-select: none; user-select: none;
+      -webkit-tap-highlight-color: transparent;
       background: radial-gradient(ellipse at 50% 0%, #10183a 0%, var(--bg) 60%);
       color: var(--text);
       font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
@@ -29,11 +35,14 @@
       /* Fixed 600x800 game resolution, scaled by CSS to fit the window (3:4) */
       display: block;
       width: min(calc(100vw - 24px), calc((100vh - 24px) * 0.75), 720px) !important;
+      width: min(calc(100vw - 24px), calc((100dvh - 24px) * 0.75), 720px) !important; /* phones: excludes the address bar */
       height: auto !important;
       aspect-ratio: 3 / 4;
       border-radius: 14px;
       outline: none;
       background: var(--bg);
+      touch-action: none;          /* finger drags control the paddle instead of scrolling/zooming */
+      -webkit-touch-callout: none;
       box-shadow: 0 0 0 1px rgba(0, 234, 255, .25), 0 0 40px rgba(0, 234, 255, .12), 0 0 80px rgba(255, 46, 88, .08);
     }
     #canvas:focus-visible { box-shadow: 0 0 0 2px rgba(0, 234, 255, .6), 0 0 40px rgba(0, 234, 255, .2); }
@@ -62,6 +71,14 @@
     }
     .cyan { color: var(--cyan); } .red { color: var(--red); }
     @media (max-width: 1100px) { aside { display: none; } }
+    @media (max-width: 640px) {   /* phones: use almost the whole screen */
+      .layout { padding: 4px; }
+      #canvas {
+        width: min(calc(100vw - 8px), calc((100vh - 8px) * 0.75)) !important;
+        width: min(calc(100vw - 8px), calc((100dvh - 8px) * 0.75)) !important;
+        border-radius: 10px;
+      }
+    }
   </style>
 </head>
 <body>
@@ -73,12 +90,13 @@
         <kbd>Enter</kbd> start / confirm<br>
         <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> difficulty<br>
         <kbd>P</kbd> pause &nbsp; <kbd>R</kbd> restart<br>
-        <kbd>Esc</kbd> pause / menu &nbsp; <kbd>M</kbd> mute
+        <kbd>Esc</kbd> pause / menu &nbsp; <kbd>M</kbd> mute<br>
+        Touch screen: drag to move, tap <b>II</b> to pause
       </section>
       <section>
         <h2>THE MATCH</h2>
         You are the <span class="cyan">cyan</span> paddle at the bottom. The
-        <span class="red">machine</span> defends the top. First to 5 points wins.
+        <span class="red">machine</span> defends the top. First to 3 points wins.
         Hitting the ball near your paddle's edge sends it at a sharper angle.
       </section>
     </aside>
@@ -149,6 +167,9 @@
       if (blockedKeys.indexOf(event.key) !== -1) event.preventDefault();
     }, { passive: false });
     canvasEl.addEventListener('mousedown', function () { canvasEl.focus(); });
+    canvasEl.addEventListener('touchstart', function () { canvasEl.focus(); }, { passive: true });
+    // iOS Safari ignores user-scalable=no, so block pinch-zoom gestures directly
+    document.addEventListener('gesturestart', function (event) { event.preventDefault(); }, { passive: false });
 
     // A missing index.js / index.wasm shows up as a resource error
     window.addEventListener('error', function (event) {

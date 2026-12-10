@@ -27,6 +27,8 @@ Simulated results with the final difficulty values (match win rate of the *simul
 | Casual (0.30 s reaction, ±30 px error) | 99 % | 87 % | 0 % (wins ~22 % of points) |
 | Good (0.22 s reaction, ±20 px error, aims shots) | 100 % | 100 % | 31 % |
 
+*Note (later change):* these match rates were simulated with **first to 5**. The match length was later changed to **first to 3**. The AI and physics did not change, so the chance of winning each *point* is the same. Shorter matches give the weaker side a better chance. For example, a player who wins 22 % of points wins about 7 % of first-to-3 matches (calculated: p³(1 + 3q + 6q²) with p = 0.22, q = 0.78), compared with almost 0 % in first-to-5. The simulation was not re-run.
+
 **Bug found and fixed by this simulation:** the first difficulty values made Hard practically unbeatable (simulated humans won 0 %), with Medium too easy. Hard's speed went from 420 to 370, its reaction time from 0.14 to 0.18 s, and its error from 14 to 20 px. Medium and Easy were adjusted slightly.
 
 *Limitation:* this is a JavaScript copy of the formulas, not the compiled C++. The same checks are repeated on the real C++ by `tests/selftest.cpp` in GitHub Actions (section 2).
@@ -63,7 +65,7 @@ The page was served from a local test server under a **sub-folder path** (`/miss
 |---|---|---|
 | 1 | AI movement divided by `paddleSpeed * dt`. On a frame with `dt = 0` (possible on the very first frame) that is 0/0, which would put the paddle at NaN | Replaced with `ClampValue(distance, -maxStep, maxStep)`. No division |
 | 2 | The end-screen score text was created with `TextFormat` before the HUD made more `TextFormat` calls. Raylib reuses a small ring of buffers, so the text could be overwritten | Call `TextFormat` right where the text is drawn |
-| 3 | In the playing state, pause input was read *after* updating the match. Pressing P on the exact frame the match ended could pause a finished match and later resume past 5 points | Read pause/restart input first; update the match only if neither was pressed |
+| 3 | In the playing state, pause input was read *after* updating the match. Pressing P on the exact frame the match ended could pause a finished match and later resume past the winning score | Read pause/restart input first; update the match only if neither was pressed |
 | 4 | `StartMatch()` initialised audio, which would crash the headless Node.js self-test | Audio now starts from user input in `UpdateFrame()` (also a better match for browser autoplay rules) |
 | 5 | Difficulty balance: Hard unbeatable (see 1.1) | Retuned values |
 
@@ -78,7 +80,7 @@ The page was served from a local test server under a **sub-folder path** (`/miss
 | AI prediction | straight-line prediction exact (366.67), ball moving away handled, 300 random multi-bounce shots match a double-precision step simulation within 1 px, Hard predicts a bank shot correctly, Easy misjudges it by > 50 px |
 | Paddle reflection | centre hit → straight, edge hit → 60°, ball pushed outside the paddle, speed never above maximum |
 | Rally invariants | 180 AI-vs-AI points across all difficulties with lag-spike frames: no wall escapes, no horizontal-only movement, AI never exceeds its speed limit (also prints points won/lost per difficulty) |
-| Match flow | new match starts 0–0, serve waits for the countdown, first serve goes to the human, 5 AI points → defeat, restart resets scores, the side that conceded receives the serve, 5 human points → victory |
+| Match flow | new match starts 0–0, serve waits for the countdown, first serve goes to the human, 3 AI points → defeat, restart resets scores, the side that conceded receives the serve, 3 human points → victory |
 
 **First cloud run (10 Dec 2026, run #1):**
 - Raylib 6.2 built for the web, with one harmless warning inside Raylib's bundled `stb_vorbis.c`.
@@ -128,6 +130,6 @@ Mark each item when you test it in Chrome, Edge and Firefox.
 - C++ compilation, the C++ self-test and deployment are **unverified until the first GitHub Actions run**.
 - The game has not yet been *played by a person* in its compiled form.
 - Difficulty balance was tuned against simulated players, not real players.
-- No touch controls (desktop/laptop keyboard target).
+- Touch controls were checked in a phone-sized browser window; testing on a range of real phones is still recommended.
 - Fixed 600×800 resolution scaled by CSS (slightly soft on high-DPI screens).
 - Automated browser (end-to-end) tests are not included. They would need extra tooling (e.g. Playwright) in CI, which was judged unnecessary complexity for this assignment.

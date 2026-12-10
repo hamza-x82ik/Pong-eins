@@ -140,14 +140,14 @@ void TestMatchFlow()
     Check(ball.speed == BALL_START_SPEED && ball.velocity.y > 0.0f, "first serve launches towards the human");
 
     for (int i = 0; i < WINNING_SCORE; i++) HandlePointScored(-1);
-    Check(gameState == STATE_DEFEAT && computerScore == WINNING_SCORE, "five machine points -> defeat screen");
+    Check(gameState == STATE_DEFEAT && computerScore == WINNING_SCORE, "WINNING_SCORE machine points -> defeat screen");
 
     StartMatch();
     Check(playerScore == 0 && computerScore == 0 && gameState == STATE_PLAYING, "restart resets the score");
     HandlePointScored(1);
     Check(serveDirection == -1 && serveTimer > 0.0f, "after the human scores, the AI receives the next serve");
     for (int i = 1; i < WINNING_SCORE; i++) HandlePointScored(1);
-    Check(gameState == STATE_VICTORY && playerScore == WINNING_SCORE, "five human points -> victory screen");
+    Check(gameState == STATE_VICTORY && playerScore == WINNING_SCORE, "WINNING_SCORE human points -> victory screen");
 }
 
 int main()
