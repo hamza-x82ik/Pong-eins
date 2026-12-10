@@ -151,7 +151,7 @@ WebAssembly is a compact binary instruction format that browsers can run at near
 A browser tab runs one thread for page code. An endless `while` loop would freeze the page, and nothing would ever be drawn. Instead, we give the browser our `UpdateDrawFrame` function, and it calls it once per screen refresh (requestAnimationFrame). The desktop version still uses a normal `while` loop. `#if defined(__EMSCRIPTEN__)` chooses which.
 
 **Q35. Why is sound only started after a key press?**
-Browsers block audio until the user interacts with the page (autoplay policy). We call `InitAudioDevice()` on the first Enter/Space/click. The game works fine without sound.
+Browsers block audio until the user interacts with the page (autoplay policy). On desktop we call `InitAudioDevice()` on the first Enter/Space/click. In the browser, the page (`web/shell.html`) unlocks Web Audio inside the first tap, click or key press, and the C++ code asks it to play a sound by number (`PlayGameSound(SOUND_PADDLE)` → `PlayWebSound`). We did this because Raylib's web audio mixes sound on the main thread, which caused delays and missing sounds on phones. The game works fine without sound.
 
 ### GitHub Actions and GitHub Pages
 

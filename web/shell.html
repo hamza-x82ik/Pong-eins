@@ -171,6 +171,81 @@
     // iOS Safari ignores user-scalable=no, so block pinch-zoom gestures directly
     document.addEventListener('gesturestart', function (event) { event.preventDefault(); }, { passive: false });
 
+    // ---------------------------------------------------------------
+    // Sound for the browser version (called from C++ via PongAudio.play).
+    // Sounds are generated once into AudioBuffers and played by the
+    // browser's audio thread, so they start instantly and never stutter
+    // when a frame is slow. The audio is unlocked INSIDE the first
+    // tap / click / key press, which phones (especially iPhones) require.
+    // ---------------------------------------------------------------
+    var PongAudio = (function () {
+      var context = null;
+      var buffers = [];
+      // Same tones as the C++ CreateToneSound(): start Hz, end Hz, seconds, volume
+      // Order must match the SoundId enum in pong.cpp
+      var tones = [[520, 760, 0.08, 0.45], [300, 260, 0.05, 0.30], [420, 980, 0.35, 0.45],
+                   [420, 140, 0.40, 0.45], [500, 1500, 0.80, 0.50]];
+
+      function makeTone(t) {
+        var rate = context.sampleRate;
+        var frames = Math.floor(t[2] * rate);
+        var buffer = context.createBuffer(1, frames, rate);
+        var data = buffer.getChannelData(0);
+        var phase = 0;
+        for (var i = 0; i < frames; i++) {
+          var progress = i / frames;
+          phase += 2 * Math.PI * (t[0] + (t[1] - t[0]) * progress) / rate;
+          var envelope = (1 - progress) * (1 - progress);
+          var square = Math.sin(phase) >= 0 ? 1 : -1;
+          data[i] = (0.7 * Math.sin(phase) + 0.3 * square) * envelope * t[3] * 0.97;
+        }
+        return buffer;
+      }
+
+      function unlock() {
+        try {
+          if (!context) {
+            var AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            if (!AudioContextClass) return;
+            // iPhone: play even when the ringer switch is on silent (Safari 16.4+)
+            if (navigator.audioSession) { try { navigator.audioSession.type = 'playback'; } catch (e) {} }
+            context = new AudioContextClass({ latencyHint: 'interactive' });
+            for (var i = 0; i < tones.length; i++) buffers.push(makeTone(tones[i]));
+          }
+          if (context.state !== 'running') {
+            var resuming = context.resume();
+            if (resuming && resuming.catch) resuming.catch(function () {});
+          }
+          // Older iPhones only unlock after a sound is started inside the gesture
+          var silent = context.createBufferSource();
+          silent.buffer = context.createBuffer(1, 1, 22050);
+          silent.connect(context.destination);
+          silent.start(0);
+        } catch (e) { /* the game stays playable without sound */ }
+      }
+
+      // Capture phase on window: runs before the game's own touch handler
+      ['touchstart', 'touchend', 'pointerdown', 'mousedown', 'keydown'].forEach(function (name) {
+        window.addEventListener(name, unlock, { capture: true, passive: true });
+      });
+      // Phones suspend audio when the tab is hidden; wake it when we come back
+      document.addEventListener('visibilitychange', function () {
+        if (!document.hidden && context && context.state !== 'running') context.resume().catch(function () {});
+      });
+
+      return {
+        play: function (id) {
+          if (!context || context.state !== 'running' || !buffers[id]) return;
+          var source = context.createBufferSource();
+          source.buffer = buffers[id];
+          source.connect(context.destination);
+          source.start(0);
+        },
+        state: function () { return context ? context.state : 'not started'; }
+      };
+    })();
+    window.PongAudio = PongAudio;
+
     // A missing index.js / index.wasm shows up as a resource error
     window.addEventListener('error', function (event) {
       var target = event.target;

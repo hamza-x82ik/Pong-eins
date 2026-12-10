@@ -20,7 +20,7 @@ This address only works after the steps in [Deployment](#deployment-github-pages
 | Difficulty | Easy, Medium, Hard. Changes speed, reaction time, prediction depth, accuracy and tactics |
 | Screens | Animated main menu (AI-vs-AI demo rally in the background), gameplay HUD, pause, victory, defeat, fade transitions |
 | Visual effects | Ball trail (array), glowing paddles and ball, impact sparks, score bursts, screen shake, confetti on victory, dot grid that lights up near the ball |
-| Audio | Optional procedural chip-tune sound effects (generated with sine/square waves, no audio files). Starts only after a key press or click, as browsers require. `M` mutes |
+| Audio | Optional procedural chip-tune sound effects (generated with sine/square waves, no audio files). Starts only after a key press, click or tap, as browsers require. Desktop build: Raylib audio. Browser build: the same tones played with the Web Audio API from `web/shell.html`, for instant, stutter-free sound on phones. `M` mutes |
 | Browser | Auto-pauses on tab switch or focus loss, page never scrolls with arrow keys, canvas scales to the window, loading bar and readable error messages |
 | Assets | None. Everything is drawn procedurally with Raylib, so there are no fonts, images or sounds to download |
 
@@ -144,7 +144,7 @@ python3 -m http.server -d dist 8080   # then open http://localhost:8080
 | The page shows "Could not download the game files" | Wait a minute after the first deploy and hard-refresh (`Ctrl+F5`) |
 | The page stays on "Loading…" | Check the browser console (`F12`). Make sure you opened the `https://…github.io/pong-claude-code/` address, not the raw file |
 | Keys do nothing | Click on the game once to give it keyboard focus |
-| No sound | Sound starts after your first key press / click. Check that `M` (mute) is off and the tab isn't muted |
+| No sound | Sound starts after your first key press / click / tap. Check that `M` (mute) is off and the tab isn't muted. On an iPhone, also check the volume and, on older iOS versions, the ringer (silent) switch |
 | Game paused by itself | It auto-pauses when you switch tabs or click outside the game. Press `P` or `Enter` |
 
 **Reporting a cloud-build failure:** copy the first red error block from the Actions log (plus ~10 lines above it) and share it, e.g. with Claude Code. Most failures are a compiler error with a file/line number, a failed self-test line (`FAIL: …`), or a Pages setting.

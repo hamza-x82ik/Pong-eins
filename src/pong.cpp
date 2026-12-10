@@ -168,10 +168,12 @@ bool  touchTapped = false;            // true only on the frame a finger lands
 bool  usingTouch = false;             // becomes true after the first touch (changes the hints)
 
 // Optional procedural audio (starts only after the player presses a key/click)
+// The order of this enum must match the tone list in web/shell.html
+enum SoundId { SOUND_PADDLE, SOUND_WALL, SOUND_SCORE, SOUND_LOSE, SOUND_WIN, SOUND_COUNT };
 bool  audioTried = false;
 bool  audioReady = false;
 bool  soundMuted = false;
-Sound soundPaddle, soundWall, soundScore, soundLose, soundWin;
+Sound sounds[SOUND_COUNT];            // desktop build only (the browser uses Web Audio, see below)
 
 // Clickable buttons (shared by the input code and the drawing code)
 const Rectangle PLAY_BUTTON = { 200.0f, 560.0f, 200.0f, 56.0f };
@@ -207,9 +209,23 @@ Rectangle GetPaddleRect(const Paddle &paddle)
     return Rectangle{ paddle.x - paddle.width / 2.0f, paddle.y, paddle.width, paddle.height };
 }
 
-void PlayGameSound(Sound sound)
+#if defined(__EMSCRIPTEN__)
+// Browser: ask the web page (web/shell.html) to play the sound with the Web
+// Audio API. Its sounds start instantly on phones and never stutter when a
+// frame is slow (Raylib's web audio mixes on the main thread and lags on mobile).
+EM_JS(void, PlayWebSound, (int id), {
+    if (typeof window !== "undefined" && window.PongAudio) window.PongAudio.play(id);
+});
+#endif
+
+void PlayGameSound(SoundId id)
 {
-    if (audioReady && !soundMuted) PlaySound(sound);
+    if (soundMuted) return;
+#if defined(__EMSCRIPTEN__)
+    PlayWebSound((int)id);
+#else
+    if (audioReady) PlaySound(sounds[id]);
+#endif
 }
 
 // ---------------------------------------------------------------------
@@ -240,18 +256,21 @@ Sound CreateToneSound(float startFrequency, float endFrequency, float duration, 
 
 void EnsureAudio()
 {
-    // Browsers only allow audio after a user gesture, so this is called
-    // when the player presses a key or clicks - never at start-up.
+    // Desktop: start Raylib audio after the first key press / click.
+    // Browser: nothing to do here - the web page unlocks Web Audio itself
+    // inside the first tap/click/key press, which phones require.
+#if !defined(__EMSCRIPTEN__)
     if (audioTried) return;
     audioTried = true;
     InitAudioDevice();
     if (!IsAudioDeviceReady()) return;     // game stays fully playable without audio
-    soundPaddle = CreateToneSound(520.0f, 760.0f, 0.08f, 0.45f);
-    soundWall   = CreateToneSound(300.0f, 260.0f, 0.05f, 0.30f);
-    soundScore  = CreateToneSound(420.0f, 980.0f, 0.35f, 0.45f);
-    soundLose   = CreateToneSound(420.0f, 140.0f, 0.40f, 0.45f);
-    soundWin    = CreateToneSound(500.0f, 1500.0f, 0.80f, 0.50f);
+    sounds[SOUND_PADDLE] = CreateToneSound(520.0f, 760.0f, 0.08f, 0.45f);
+    sounds[SOUND_WALL]   = CreateToneSound(300.0f, 260.0f, 0.05f, 0.30f);
+    sounds[SOUND_SCORE]  = CreateToneSound(420.0f, 980.0f, 0.35f, 0.45f);
+    sounds[SOUND_LOSE]   = CreateToneSound(420.0f, 140.0f, 0.40f, 0.45f);
+    sounds[SOUND_WIN]    = CreateToneSound(500.0f, 1500.0f, 0.80f, 0.50f);
     audioReady = true;
+#endif
 }
 
 // ---------------------------------------------------------------------
@@ -352,7 +371,7 @@ void BounceOffPaddle(Ball &b, Paddle &paddle, int newDirectionY)
     rallyHits++;
     if (rallyHits > longestRally) longestRally = rallyHits;
     SpawnParticles(b.position, 14, paddle.color, 220.0f, (float)newDirectionY);
-    PlayGameSound(soundPaddle);
+    PlayGameSound(SOUND_PADDLE);
 }
 
 // Moves the ball for one frame using small sub-steps so a fast ball can
@@ -375,11 +394,11 @@ int UpdateBall(Ball &b, Paddle &topPaddle, Paddle &bottomPaddle, float dt)
         if (b.position.x < minX) {
             b.position.x = 2.0f * minX - b.position.x;
             b.velocity.x = fabsf(b.velocity.x);
-            PlayGameSound(soundWall);
+            PlayGameSound(SOUND_WALL);
         } else if (b.position.x > maxX) {
             b.position.x = 2.0f * maxX - b.position.x;
             b.velocity.x = -fabsf(b.velocity.x);
-            PlayGameSound(soundWall);
+            PlayGameSound(SOUND_WALL);
         }
 
         // Paddles: only bounce if the ball is moving TOWARDS the paddle and
@@ -547,18 +566,18 @@ void HandlePointScored(int result)
         playerScore++;
         scorePulse[0] = 1.0f;
         SpawnParticles(burstPoint, 50, COLOR_HUMAN, 380.0f, 1.0f);
-        PlayGameSound(soundScore);
+        PlayGameSound(SOUND_SCORE);
         serveDirection = -1;            // the side that conceded receives the serve
     } else {
         computerScore++;
         scorePulse[1] = 1.0f;
         SpawnParticles(burstPoint, 50, COLOR_MACHINE, 380.0f, -1.0f);
-        PlayGameSound(soundLose);
+        PlayGameSound(SOUND_LOSE);
         serveDirection = 1;
     }
 
     if (playerScore >= WINNING_SCORE) {
-        PlayGameSound(soundWin);
+        PlayGameSound(SOUND_WIN);
         ChangeState(STATE_VICTORY);
     } else if (computerScore >= WINNING_SCORE) {
         ChangeState(STATE_DEFEAT);
@@ -584,7 +603,7 @@ void UpdateSpeedLevel(float dt)
         ball.velocity.y *= factor;
         speedLevel = newLevel;
         speedUpFlash = 1.0f;
-        PlayGameSound(soundWall);
+        PlayGameSound(SOUND_WALL);
     }
 }
 
@@ -1025,8 +1044,7 @@ int main()
         UpdateDrawFrame();
     }
     if (audioReady) {
-        UnloadSound(soundPaddle); UnloadSound(soundWall); UnloadSound(soundScore);
-        UnloadSound(soundLose);   UnloadSound(soundWin);
+        for (int i = 0; i < SOUND_COUNT; i++) UnloadSound(sounds[i]);
         CloseAudioDevice();
     }
     CloseWindow();

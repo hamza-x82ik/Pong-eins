@@ -111,6 +111,7 @@ Mark each item when you test it in Chrome, Edge and Firefox.
 - [ ] 1/2/3 change difficulty in the menu and on the end screens; the HUD shows the chosen level
 - [ ] Mouse clicks work on all buttons
 - [ ] M mutes sound; sound plays after the first key press / click
+- [ ] On a phone: sound plays from the first tap, with no delay, during a long rally
 
 ### AI
 - [ ] Easy: slow, reacts late, is often fooled by wall bank shots
