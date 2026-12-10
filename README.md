@@ -15,7 +15,7 @@ This address only works after the steps in [Deployment](#deployment-github-pages
 
 | Area | What is implemented |
 |---|---|
-| Gameplay | Frame-rate independent paddle movement, ball physics with sub-steps (no tunnelling), angle depends on where the ball hits the paddle, speed increases every hit (capped), first to 3 wins, 3-2-1 serve countdown |
+| Gameplay | Frame-rate independent paddle movement, ball physics with sub-steps (no tunnelling), angle depends on where the ball hits the paddle, speed increases every hit (capped), the whole game speeds up the longer a match lasts (+8 % every 12 s of play, up to 1.5×), first to 3 wins, 3-2-1 serve countdown |
 | AI | Predicts the arrival point with wall reflections, reaction delay, stable per-shot error, occasional misjudgements, defensive positioning, and on Hard it deliberately angles returns away from you |
 | Difficulty | Easy, Medium, Hard. Changes speed, reaction time, prediction depth, accuracy and tactics |
 | Screens | Animated main menu (AI-vs-AI demo rally in the background), gameplay HUD, pause, victory, defeat, fade transitions |
@@ -37,13 +37,13 @@ This address only works after the steps in [Deployment](#deployment-github-pages
 | `Esc` | During play: pause. On pause / end screens: return to the main menu |
 | `M` | Mute / unmute sound |
 | Mouse | Menu, pause and end-screen buttons are clickable |
-| Touch (phone / tablet) | Drag a finger left / right anywhere on the field to move; tap the buttons; tap **II** (top bar) to pause |
+| Touch (phone / tablet) | Drag a finger left / right anywhere on the field and the paddle follows it instantly; tap the buttons; tap **II** (top bar) to pause |
 
 ## Difficulty levels
 
 | Setting | Easy | Medium | Hard |
 |---|---|---|---|
-| AI paddle speed (px/s) | 270 | 330 | 370 (the human gets 520) |
+| AI paddle speed (px/s) | 270 | 330 | 370 (the human gets 520; all speeds grow with the speed ramp) |
 | Reaction delay | 0.40 s | 0.24 s | 0.18 s |
 | Wall bounces it can foresee | 0 | 2 | 6 |
 | Random aim error (per shot) | ±40 px | ±26 px | ±20 px |
@@ -151,7 +151,7 @@ python3 -m http.server -d dist 8080   # then open http://localhost:8080
 
 ## Known limitations
 
-- Touch controls follow the finger at the same speed limit as the keyboard. They were checked in a phone-sized browser window, not on many real phones.
+- On touch screens the paddle follows the finger almost instantly (up to 2400 px/s), which is faster than the keyboard (520 px/s). This was chosen so the paddle feels attached to the finger. Touch was tested in a phone-sized browser window with simulated touches, not on many real phones.
 - The canvas has a fixed 600×800 resolution scaled by CSS, so it can look slightly soft on very high-DPI screens.
 - The default Raylib pixel font is used on purpose (no external font files).
 - The AI is rule-based (prediction + tuned imperfections). It does **not** use machine learning or neural networks.

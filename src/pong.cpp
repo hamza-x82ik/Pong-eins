@@ -43,6 +43,15 @@ const float BALL_SPEED_STEP  = 22.0f;     // speed gained on every paddle hit
 const float BALL_MAX_SPEED   = 860.0f;
 const float MAX_BOUNCE_ANGLE = 60.0f * DEG2RAD;   // edge hits leave at 60 degrees
 
+// Speed ramp: the longer the ball is in play during a match, the faster
+// everything gets (ball, both paddles). Resets when a new match starts.
+const float SPEEDUP_INTERVAL = 12.0f;     // seconds of play between speed-ups
+const float SPEEDUP_STEP     = 0.08f;     // +8% each time
+const float MAX_SPEED_LEVEL  = 1.5f;      // never more than 1.5x the normal speed
+
+// Touch: the paddle follows the finger almost instantly (40 px per frame at 60 FPS)
+const float TOUCH_FOLLOW_SPEED = 2400.0f;
+
 const int   WINNING_SCORE  = 3;
 const float SERVE_DELAY    = 1.5f;        // countdown before each serve (seconds)
 const float MAX_FRAME_TIME = 1.0f / 30.0f;// clamp delta time so a lag spike can't break physics
@@ -148,6 +157,9 @@ float shakeTimer = 0.0f;              // screen shake after a point
 float transitionAlpha = 0.0f;         // fade between screens
 float scorePulse[2] = { 0.0f, 0.0f }; // [0] human, [1] machine
 bool  windowWasFocused = true;
+float speedLevel = 1.0f;              // speed multiplier: 1.0 at the start of a match, up to MAX_SPEED_LEVEL
+float playTime = 0.0f;                // seconds the ball has been in play this match
+float speedUpFlash = 0.0f;            // shows "SPEED UP!" for a moment after a speed-up
 
 // Touch input (phones and tablets). Raylib reports how many fingers are on
 // the screen; a "tap" is the frame where that count goes from 0 to 1+.
@@ -290,7 +302,7 @@ void ResetBall()
 void LaunchBall(int directionY)
 {
     float angle = RandomFloat(-25.0f, 25.0f) * DEG2RAD;   // small random serve angle
-    ball.speed = BALL_START_SPEED;
+    ball.speed = BALL_START_SPEED * speedLevel;          // serves get faster as the match goes on
     ball.velocity.x = ball.speed * sinf(angle);
     ball.velocity.y = directionY * ball.speed * cosf(angle);
     rallyHits = 0;
@@ -324,8 +336,8 @@ void BounceOffPaddle(Ball &b, Paddle &paddle, int newDirectionY)
     hitOffset = ClampValue(hitOffset, -1.0f, 1.0f);
     float angle = hitOffset * MAX_BOUNCE_ANGLE;
 
-    b.speed += BALL_SPEED_STEP;
-    if (b.speed > BALL_MAX_SPEED) b.speed = BALL_MAX_SPEED;
+    b.speed += BALL_SPEED_STEP * speedLevel;
+    if (b.speed > BALL_MAX_SPEED * speedLevel) b.speed = BALL_MAX_SPEED * speedLevel;
 
     // cos(60 deg) = 0.5, so the ball always keeps at least half its speed
     // vertically - it can never get stuck moving only sideways.
@@ -467,7 +479,7 @@ void UpdateAIPaddle(Paddle &paddle, AIBrain &brain, const Difficulty &level,
     // Step 4: move towards the target, never faster than the speed limit
     // (no teleporting: at most paddleSpeed * dt pixels per frame)
     float distance = brain.targetX - paddle.x;
-    float maxStep = level.paddleSpeed * dt;
+    float maxStep = level.paddleSpeed * speedLevel * dt;   // AI speeds up with the match too
     MovePaddle(paddle, ClampValue(distance, -maxStep, maxStep));
 }
 
@@ -507,6 +519,9 @@ void StartMatch()
     serveTimer = SERVE_DELAY;
     shakeTimer = 0.0f;
     scorePulse[0] = scorePulse[1] = 0.0f;
+    speedLevel = 1.0f;                  // every match starts at normal speed
+    playTime = 0.0f;
+    speedUpFlash = 0.0f;
     for (int i = 0; i < MAX_PARTICLES; i++) particles[i].active = false;
     ResetPaddles();
     ResetBall();
@@ -515,6 +530,8 @@ void StartMatch()
 
 void GoToMenu()
 {
+    speedLevel = 1.0f;                  // the menu demo always runs at normal speed
+    speedUpFlash = 0.0f;
     ResetPaddles();
     ResetBall();
     LaunchBall(1);                      // the menu shows an AI-vs-AI demo rally
@@ -551,10 +568,30 @@ void HandlePointScored(int result)
     ResetBall();
 }
 
+// Speed ramp: every SPEEDUP_INTERVAL seconds of play the game gets SPEEDUP_STEP faster.
+// A ball already in flight is sped up at once (same direction, larger speed).
+void UpdateSpeedLevel(float dt)
+{
+    playTime += dt;
+    int speedUps = (int)(playTime / SPEEDUP_INTERVAL);
+    float newLevel = 1.0f + speedUps * SPEEDUP_STEP;
+    if (newLevel > MAX_SPEED_LEVEL) newLevel = MAX_SPEED_LEVEL;
+
+    if (newLevel > speedLevel) {
+        float factor = newLevel / speedLevel;
+        ball.speed *= factor;
+        ball.velocity.x *= factor;
+        ball.velocity.y *= factor;
+        speedLevel = newLevel;
+        speedUpFlash = 1.0f;
+        PlayGameSound(soundWall);
+    }
+}
+
 // One frame of an active match. playerDirection is -1 (left), 0 or +1 (right).
 void UpdateMatch(float playerDirection, float dt)
 {
-    MovePaddle(playerPaddle, playerDirection * PLAYER_SPEED * dt);   // dt = frame-rate independent
+    MovePaddle(playerPaddle, playerDirection * PLAYER_SPEED * speedLevel * dt);   // dt = frame-rate independent
     UpdateAIPaddle(computerPaddle, computerBrain, DIFFICULTIES[difficultyIndex],
                    ball, true, playerPaddle.x, dt);
 
@@ -564,6 +601,7 @@ void UpdateMatch(float playerDirection, float dt)
         return;
     }
 
+    UpdateSpeedLevel(dt);                       // only counts time while the ball is in play
     int result = UpdateBall(ball, computerPaddle, playerPaddle, dt);
     if (result != 0) HandlePointScored(result);
 }
@@ -601,17 +639,17 @@ bool ButtonClicked(Rectangle rect)
     return pressed && CheckCollisionPointRec(PointerPosition(), rect);
 }
 
-// Touch / mouse-drag steering: returns a direction between -1 and +1 that
-// moves the human paddle towards the finger, at most PLAYER_SPEED (the same
-// speed limit as the keyboard, so touch players get no unfair advantage).
-float PointerSteering(float dt)
+// Touch / mouse-drag control: the human paddle follows the finger almost
+// instantly (up to TOUCH_FOLLOW_SPEED), so it feels attached to the finger.
+void FollowPointer(float dt)
 {
     bool held = (GetTouchPointCount() > 0) || IsMouseButtonDown(MOUSE_BUTTON_LEFT);
-    if (!held || dt <= 0.0f) return 0.0f;
+    if (!held) return;
     Vector2 pointer = PointerPosition();
-    if (pointer.y < ARENA_TOP) return 0.0f;            // finger is on the top bar (pause button)
+    if (pointer.y < ARENA_TOP) return;                 // finger is on the top bar (pause button)
     float distance = pointer.x - playerPaddle.x;
-    return ClampValue(distance / (PLAYER_SPEED * dt), -1.0f, 1.0f);   // never overshoots the finger
+    float maxStep = TOUCH_FOLLOW_SPEED * dt;
+    MovePaddle(playerPaddle, ClampValue(distance, -maxStep, maxStep));   // never overshoots the finger
 }
 
 // Reads the keyboard/mouse and changes the game state
@@ -663,7 +701,7 @@ void UpdateFrame()
             float direction = 0.0f;
             if (IsKeyDown(KEY_LEFT) || IsKeyDown(KEY_A))  direction -= 1.0f;
             if (IsKeyDown(KEY_RIGHT) || IsKeyDown(KEY_D)) direction += 1.0f;
-            if (direction == 0.0f) direction = PointerSteering(dt);   // finger / mouse drag
+            if (direction == 0.0f) FollowPointer(dt);   // no keys held: finger / mouse drag
             UpdateMatch(direction, dt);
         }
     }
@@ -691,6 +729,7 @@ void UpdateFrame()
         shakeTimer = ClampValue(shakeTimer - dt, 0.0f, 1.0f);
         scorePulse[0] = ClampValue(scorePulse[0] - dt * 2.0f, 0.0f, 1.0f);
         scorePulse[1] = ClampValue(scorePulse[1] - dt * 2.0f, 0.0f, 1.0f);
+        speedUpFlash  = ClampValue(speedUpFlash - dt * 0.8f, 0.0f, 1.0f);
     }
     transitionAlpha = ClampValue(transitionAlpha - dt * 3.0f, 0.0f, 1.0f);
 }
@@ -828,7 +867,8 @@ void DrawHUD()
     DrawScorePips(computerScore, SCREEN_WIDTH - 34.0f, -1.0f, COLOR_MACHINE);
 
     DrawCenteredText(level.name, SCREEN_WIDTH / 2.0f, 14, 20, level.color);
-    DrawCenteredText(TextFormat("RALLY %d   BEST %d", rallyHits, longestRally), SCREEN_WIDTH / 2.0f, 40, 10, COLOR_DIM_TEXT);
+    DrawCenteredText(TextFormat("RALLY %d   BEST %d   SPEED x%.2f", rallyHits, longestRally, speedLevel),
+                     SCREEN_WIDTH / 2.0f, 40, 10, COLOR_DIM_TEXT);
 
     // Pause button (two bars), needed on phones that have no P key
     bool hovered = CheckCollisionPointRec(GetMousePosition(), PAUSE_BUTTON);
@@ -922,6 +962,10 @@ void DrawFrame()
             int size = 40 + (int)(phase * 40.0f);
             DrawGlowText(TextFormat("%d", count), ARENA_CENTER_X, ARENA_CENTER_Y - 110.0f - size / 2.0f, size,
                          (serveDirection > 0) ? COLOR_HUMAN : COLOR_MACHINE);
+        }
+        if (gameState == STATE_PLAYING && speedUpFlash > 0.0f) {
+            DrawGlowText(speedLevel >= MAX_SPEED_LEVEL ? "MAX SPEED!" : "SPEED UP!", ARENA_CENTER_X,
+                         ARENA_CENTER_Y + 110.0f, 30, Fade(COLOR_TEXT, speedUpFlash));
         }
         if (gameState == STATE_PAUSED) {
             const char *labels[] = { "RESUME", "RESTART", "MAIN MENU" };

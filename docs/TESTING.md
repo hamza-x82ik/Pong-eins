@@ -79,8 +79,9 @@ The page was served from a local test server under a **sub-folder path** (`/miss
 |---|---|
 | AI prediction | straight-line prediction exact (366.67), ball moving away handled, 300 random multi-bounce shots match a double-precision step simulation within 1 px, Hard predicts a bank shot correctly, Easy misjudges it by > 50 px |
 | Paddle reflection | centre hit → straight, edge hit → 60°, ball pushed outside the paddle, speed never above maximum |
-| Rally invariants | 180 AI-vs-AI points across all difficulties with lag-spike frames: no wall escapes, no horizontal-only movement, AI never exceeds its speed limit (also prints points won/lost per difficulty) |
+| Rally invariants | 360 AI-vs-AI points across all difficulties, at normal and maximum (1.5×) speed, with lag-spike frames: no wall escapes, no horizontal-only movement, AI never exceeds its speed limit (also prints points won/lost per difficulty) |
 | Match flow | new match starts 0–0, serve waits for the countdown, first serve goes to the human, 3 AI points → defeat, restart resets scores, the side that conceded receives the serve, 3 human points → victory |
+| Speed ramp | new match at normal speed, no speed-up before 12 s of play, +8 % after 12 s, ball already in flight speeds up immediately, stops at 1.5×, faster serves at higher levels, speed cap still holds, restart and menu reset the speed |
 
 **First cloud run (10 Dec 2026, run #1):**
 - Raylib 6.2 built for the web, with one harmless warning inside Raylib's bundled `stb_vorbis.c`.

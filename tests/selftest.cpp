@@ -93,8 +93,12 @@ void TestPaddleBounce()
 // physics rules are never broken.
 void TestRallyInvariants()
 {
-    printf("[3] Long rallies, uneven frame times, all difficulties\n");
+    printf("[3] Long rallies, uneven frame times, all difficulties, normal and maximum speed\n");
     int wallEscapes = 0, horizontalOnly = 0, teleports = 0;
+    const float speedsToTest[2] = { 1.0f, MAX_SPEED_LEVEL };
+
+    for (int s = 0; s < 2; s++) {
+    speedLevel = speedsToTest[s];
     int pointsScored[DIFFICULTY_COUNT] = { 0, 0, 0 };
     int pointsConceded[DIFFICULTY_COUNT] = { 0, 0, 0 };
 
@@ -111,7 +115,7 @@ void TestRallyInvariants()
                 float topBefore = computerPaddle.x;
                 UpdateAIPaddle(computerPaddle, computerBrain, DIFFICULTIES[level], ball, true, playerPaddle.x, dt);
                 UpdateAIPaddle(playerPaddle, demoBrain, DIFFICULTIES[1], ball, false, computerPaddle.x, dt);
-                if (fabsf(computerPaddle.x - topBefore) > DIFFICULTIES[level].paddleSpeed * dt + 0.01f) teleports++;
+                if (fabsf(computerPaddle.x - topBefore) > DIFFICULTIES[level].paddleSpeed * speedLevel * dt + 0.01f) teleports++;
 
                 result = UpdateBall(ball, computerPaddle, playerPaddle, dt);
                 if (ball.position.x < ARENA_LEFT + BALL_RADIUS - 0.01f || ball.position.x > ARENA_RIGHT - BALL_RADIUS + 0.01f) wallEscapes++;
@@ -121,13 +125,16 @@ void TestRallyInvariants()
             if (result < 0) pointsScored[level]++;
         }
     }
+    for (int level = 0; level < DIFFICULTY_COUNT; level++) {
+        printf("  info: speed x%.2f %-6s AI vs MEDIUM demo AI -> %d points won, %d points lost\n",
+               speedLevel, DIFFICULTIES[level].name, pointsScored[level], pointsConceded[level]);
+    }
+    }   // end of speed loop
+    speedLevel = 1.0f;
+
     Check(wallEscapes == 0, "ball never leaves the side walls");
     Check(horizontalOnly == 0, "ball never moves (almost) horizontally after a paddle hit");
     Check(teleports == 0, "AI paddle never moves faster than its speed limit");
-    for (int level = 0; level < DIFFICULTY_COUNT; level++) {
-        printf("  info: %-6s AI vs MEDIUM demo AI -> %d points won, %d points lost\n",
-               DIFFICULTIES[level].name, pointsScored[level], pointsConceded[level]);
-    }
 }
 
 void TestMatchFlow()
@@ -150,6 +157,41 @@ void TestMatchFlow()
     Check(gameState == STATE_VICTORY && playerScore == WINNING_SCORE, "WINNING_SCORE human points -> victory screen");
 }
 
+void TestSpeedRamp()
+{
+    printf("[5] Speed increases the longer the match lasts\n");
+    StartMatch();
+    Check(speedLevel == 1.0f, "a new match starts at normal speed");
+    UpdateMatch(0.0f, SERVE_DELAY + 0.01f);               // serve the ball
+    float startSpeed = ball.speed;
+
+    UpdateSpeedLevel(SPEEDUP_INTERVAL - 0.5f);
+    Check(speedLevel == 1.0f, "no speed-up before the interval has passed");
+    UpdateSpeedLevel(0.6f);
+    Check(fabsf(speedLevel - (1.0f + SPEEDUP_STEP)) < 0.0001f && speedUpFlash == 1.0f,
+          "speed level rises after SPEEDUP_INTERVAL seconds of play");
+    float expected = startSpeed * (1.0f + SPEEDUP_STEP);
+    float actualLength = sqrtf(ball.velocity.x * ball.velocity.x + ball.velocity.y * ball.velocity.y);
+    Check(fabsf(ball.speed - expected) < 0.01f && fabsf(actualLength - expected) < 0.01f,
+          "the ball already in flight speeds up immediately");
+
+    for (int i = 0; i < 200; i++) UpdateSpeedLevel(1.0f);   // 200 more seconds of play
+    Check(fabsf(speedLevel - MAX_SPEED_LEVEL) < 0.0001f, "speed level stops at MAX_SPEED_LEVEL");
+
+    LaunchBall(1);
+    Check(fabsf(ball.speed - BALL_START_SPEED * speedLevel) < 0.01f, "serves are faster at a higher speed level");
+    Paddle paddle = { 300.0f, PLAYER_PADDLE_Y, PADDLE_WIDTH, PADDLE_HEIGHT, 0.0f, COLOR_HUMAN };
+    Ball b = {};
+    b.position = { 300.0f, PLAYER_PADDLE_Y - 2.0f }; b.speed = BALL_MAX_SPEED * speedLevel; b.velocity = { 0.0f, b.speed };
+    BounceOffPaddle(b, paddle, -1);
+    Check(b.speed <= BALL_MAX_SPEED * MAX_SPEED_LEVEL + 0.01f, "ball speed is still capped at the highest level");
+
+    StartMatch();
+    Check(speedLevel == 1.0f && playTime == 0.0f, "restarting the match resets the speed");
+    GoToMenu();
+    Check(speedLevel == 1.0f, "the menu demo runs at normal speed");
+}
+
 int main()
 {
     srand(2026);   // fixed seed = repeatable test results
@@ -158,6 +200,7 @@ int main()
     TestPaddleBounce();
     TestRallyInvariants();
     TestMatchFlow();
+    TestSpeedRamp();
     printf("%d checks run, %d failed\n", checksRun, checksFailed);
     return (checksFailed == 0) ? 0 : 1;
 }
