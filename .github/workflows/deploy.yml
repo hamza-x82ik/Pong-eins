@@ -1,0 +1,68 @@
+# Builds PONG: Human vs Machine (C++ / Raylib) to WebAssembly in the cloud
+# and publishes it on GitHub Pages. Runs on every push to main, or manually
+# from the Actions tab ("Run workflow").
+name: Build and Deploy (WebAssembly)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# Minimum permissions needed to publish to GitHub Pages
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Only one deployment at a time; a newer push cancels an older queued build
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  EMSDK_VERSION: "5.0.3"     # pinned Emscripten (same version Raylib's own CI uses)
+  RAYLIB_VERSION: "6.2"      # pinned Raylib release tag
+
+jobs:
+  build:
+    name: Compile C++ to WebAssembly
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Set up Emscripten SDK ${{ env.EMSDK_VERSION }}
+        uses: emscripten-core/setup-emsdk@v16
+        with:
+          version: ${{ env.EMSDK_VERSION }}
+          actions-cache-folder: emsdk-cache
+
+      - name: Cache compiled Raylib ${{ env.RAYLIB_VERSION }}
+        uses: actions/cache@v5
+        with:
+          path: build/raylib-${{ env.RAYLIB_VERSION }}
+          key: raylib-${{ env.RAYLIB_VERSION }}-emsdk-${{ env.EMSDK_VERSION }}-web-v1
+
+      - name: Build Raylib, run logic tests, compile game
+        run: bash build-web.sh
+
+      - name: Upload website artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
+  deploy:
+    name: Deploy to GitHub Pages
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v5

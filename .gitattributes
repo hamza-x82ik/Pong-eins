@@ -1,0 +1,6 @@
+# Keep Unix line endings for files executed on the Linux build server
+*.sh   text eol=lf
+*.yml  text eol=lf
+*.cpp  text eol=lf
+*.html text eol=lf
+*.md   text eol=lf

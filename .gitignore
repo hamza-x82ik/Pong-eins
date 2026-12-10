@@ -1,0 +1,17 @@
+# Build output (produced by build-web.sh / GitHub Actions - never committed)
+build/
+dist/
+emsdk-cache/
+
+# Native desktop builds
+*.exe
+*.o
+*.obj
+pong
+
+# Editor / OS files
+.vscode/
+.vs/
+*.swp
+.DS_Store
+Thumbs.db

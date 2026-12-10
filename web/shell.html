@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PONG: Human vs Machine</title>
+  <meta name="description" content="Vertical Pong against a predictive rule-based AI. Written in C++ with Raylib, compiled to WebAssembly.">
+  <style>
+    :root {
+      --bg: #060916;
+      --panel: #0c1228;
+      --cyan: #00eaff;
+      --red: #ff2e58;
+      --text: #dce8ff;
+      --dim: #7b8cb4;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; height: 100%; overflow: hidden;           /* the page itself never scrolls */
+      background: radial-gradient(ellipse at 50% 0%, #10183a 0%, var(--bg) 60%);
+      color: var(--text);
+      font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+    }
+    .layout {
+      height: 100%; display: flex; align-items: center; justify-content: center; gap: 28px; padding: 12px;
+    }
+    .stage { position: relative; line-height: 0; }
+    #canvas {
+      /* Fixed 600x800 game resolution, scaled by CSS to fit the window (3:4) */
+      display: block;
+      width: min(calc(100vw - 24px), calc((100vh - 24px) * 0.75), 720px) !important;
+      height: auto !important;
+      aspect-ratio: 3 / 4;
+      border-radius: 14px;
+      outline: none;
+      background: var(--bg);
+      box-shadow: 0 0 0 1px rgba(0, 234, 255, .25), 0 0 40px rgba(0, 234, 255, .12), 0 0 80px rgba(255, 46, 88, .08);
+    }
+    #canvas:focus-visible { box-shadow: 0 0 0 2px rgba(0, 234, 255, .6), 0 0 40px rgba(0, 234, 255, .2); }
+    #overlay {
+      position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 14px; line-height: 1.4; text-align: center; padding: 24px;
+      border-radius: 14px; background: rgba(6, 9, 22, .94);
+    }
+    #overlay.hidden { display: none; }
+    .logo { font-size: 44px; font-weight: 800; letter-spacing: 10px; text-shadow: 0 0 18px rgba(0, 234, 255, .6); }
+    .logo span { color: var(--red); text-shadow: 0 0 18px rgba(255, 46, 88, .6); }
+    #status { color: var(--dim); font-size: 14px; min-height: 20px; }
+    .bar { width: 220px; height: 4px; border-radius: 2px; background: #1a2346; overflow: hidden; }
+    #progress { height: 100%; width: 0%; background: linear-gradient(90deg, var(--cyan), var(--red)); transition: width .2s; }
+    #error { display: none; color: #ffb3c2; font-size: 14px; max-width: 360px; }
+    #error button {
+      margin-top: 12px; padding: 8px 18px; border-radius: 8px; border: 1px solid var(--cyan);
+      background: transparent; color: var(--cyan); font-size: 14px; cursor: pointer;
+    }
+    aside { width: 230px; font-size: 13px; line-height: 1.55; color: var(--dim); }
+    aside h2 { margin: 0 0 6px; font-size: 13px; letter-spacing: 2px; color: var(--text); }
+    aside section { margin-bottom: 18px; }
+    kbd {
+      display: inline-block; min-width: 22px; padding: 1px 6px; border-radius: 4px; text-align: center;
+      border: 1px solid #2a3766; background: var(--panel); color: var(--text); font: 12px/1.6 Consolas, monospace;
+    }
+    .cyan { color: var(--cyan); } .red { color: var(--red); }
+    @media (max-width: 1100px) { aside { display: none; } }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <aside>
+      <section>
+        <h2>CONTROLS</h2>
+        <kbd>A</kbd> <kbd>D</kbd> or <kbd>&larr;</kbd> <kbd>&rarr;</kbd> move<br>
+        <kbd>Enter</kbd> start / confirm<br>
+        <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> difficulty<br>
+        <kbd>P</kbd> pause &nbsp; <kbd>R</kbd> restart<br>
+        <kbd>Esc</kbd> pause / menu &nbsp; <kbd>M</kbd> mute
+      </section>
+      <section>
+        <h2>THE MATCH</h2>
+        You are the <span class="cyan">cyan</span> paddle at the bottom. The
+        <span class="red">machine</span> defends the top. First to 5 points wins.
+        Hitting the ball near your paddle's edge sends it at a sharper angle.
+      </section>
+    </aside>
+
+    <div class="stage">
+      <canvas id="canvas" width="600" height="800" tabindex="0" oncontextmenu="event.preventDefault()"
+              aria-label="PONG: Human vs Machine game"></canvas>
+      <div id="overlay">
+        <div class="logo">PO<span>NG</span></div>
+        <div id="status">Loading game&hellip;</div>
+        <div class="bar"><div id="progress"></div></div>
+        <div id="error"></div>
+        <noscript><div style="color:#ffb3c2">JavaScript is required to run this WebAssembly game.</div></noscript>
+      </div>
+    </div>
+
+    <aside>
+      <section>
+        <h2>THE MACHINE</h2>
+        A rule-based AI. It predicts where the ball will arrive, including
+        bounces off the side walls, then moves there within a speed limit.
+      </section>
+      <section>
+        <h2>DIFFICULTY</h2>
+        <b>Easy</b> slow, late, cannot foresee wall bounces.<br>
+        <b>Medium</b> predicts up to 2 bounces, small mistakes.<br>
+        <b>Hard</b> faster, accurate, aims away from you &mdash; still beatable.
+      </section>
+      <section>
+        <h2>BUILT WITH</h2>
+        C++ &middot; Raylib &middot; Emscripten &middot; WebAssembly
+      </section>
+    </aside>
+  </div>
+
+  <script>
+    var overlay = document.getElementById('overlay');
+    var statusEl = document.getElementById('status');
+    var progressEl = document.getElementById('progress');
+    var errorEl = document.getElementById('error');
+    var canvasEl = document.getElementById('canvas');
+    var gameStarted = false;
+    var gameFailed = false;
+
+    function showError(message) {
+      if (gameFailed) return;
+      gameFailed = true;
+      overlay.classList.remove('hidden');
+      statusEl.textContent = 'The game could not start.';
+      progressEl.parentNode.style.display = 'none';
+      errorEl.style.display = 'block';
+      errorEl.innerHTML = '';
+      errorEl.appendChild(document.createTextNode(message));
+      var button = document.createElement('button');
+      button.textContent = 'Reload page';
+      button.onclick = function () { location.reload(); };
+      errorEl.appendChild(document.createElement('br'));
+      errorEl.appendChild(button);
+    }
+
+    if (typeof WebAssembly !== 'object') {
+      showError('This browser does not support WebAssembly. Please use a current version of Chrome, Edge or Firefox.');
+    }
+
+    // Keep the keyboard on the game: arrow keys / space must not scroll the page
+    var blockedKeys = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ', 'Spacebar', 'PageUp', 'PageDown', 'Home', 'End'];
+    window.addEventListener('keydown', function (event) {
+      if (blockedKeys.indexOf(event.key) !== -1) event.preventDefault();
+    }, { passive: false });
+    canvasEl.addEventListener('mousedown', function () { canvasEl.focus(); });
+
+    // A missing index.js / index.wasm shows up as a resource error
+    window.addEventListener('error', function (event) {
+      var target = event.target;
+      if (target && target.tagName === 'SCRIPT') {
+        showError('Could not download the game files (' + (target.getAttribute('src') || 'script') + '). Check your connection and reload.');
+      }
+    }, true);
+
+    var Module = {
+      canvas: (function () {
+        canvasEl.addEventListener('webglcontextlost', function (event) {
+          event.preventDefault();
+          showError('The graphics context (WebGL) was lost. Please reload the page.');
+        }, false);
+        return canvasEl;
+      })(),
+      print: function (text) { console.log(text); },
+      printErr: function (text) { console.warn(text); },
+      setStatus: function (text) {
+        if (gameFailed) return;
+        if (!text) { return; }
+        // Emscripten reports download progress as "Downloading data... (12/34)"
+        var match = text.match(/\((\d+(?:\.\d+)?)\/(\d+)\)/);
+        if (match) {
+          progressEl.style.width = (100 * parseInt(match[1], 10) / parseInt(match[2], 10)) + '%';
+          statusEl.textContent = 'Downloading game…';
+        } else {
+          statusEl.textContent = text.replace('...', '…');
+        }
+      },
+      onRuntimeInitialized: function () {
+        gameStarted = true;
+        progressEl.style.width = '100%';
+        overlay.classList.add('hidden');
+        canvasEl.focus();
+      },
+      onAbort: function (what) {
+        showError('The game stopped unexpectedly: ' + what);
+      }
+    };
+
+    window.onerror = function (message) {
+      if (!gameStarted) showError('Loading failed: ' + message);
+    };
+
+    // If nothing happens for a long time (blocked or very slow download), say so
+    setTimeout(function () {
+      if (!gameStarted && !gameFailed) {
+        statusEl.textContent = 'Still loading… if this does not finish, reload the page.';
+      }
+    }, 15000);
+  </script>
+  {{{ SCRIPT }}}
+</body>
+</html>
